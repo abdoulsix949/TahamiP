@@ -1,0 +1,531 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== COACH ====================
+model Coach {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  phone     String?
+  photo     String?
+  country   String?
+  city      String?
+  languages String[]
+
+  // Informations professionnelles
+  title              String?
+  bio                String?
+  yearsOfExperience Int?
+  specialties        String[]
+
+  // Statut
+  status            CoachStatus @default(PENDING)
+  onboardingStep    Int         @default(0)
+  onboardingData    Json?
+
+  // Relations
+  certifications Certification[]
+  experiences    Experience[]
+  pricing        Pricing?
+  availability   Availability[]
+  coachees       Coachee[]
+  sessions       Session[]
+  contents       Content[]
+  programs       Program[]
+  sentMessages   Message[]       @relation("SentMessages")
+  receivedMessages Message[]     @relation("ReceivedMessages")
+  notifications  Notification[]
+  reviews        Review[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("coaches")
+}
+
+enum CoachStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+// ==================== CERTIFICATION ====================
+model Certification {
+  id           String    @id @default(cuid())
+  name         String
+  institution  String
+  dateObtained DateTime?
+  certificate  String?   // URL du fichier PDF
+
+  coach   Coach  @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId String
+
+  createdAt DateTime @default(now())
+
+  @@map("certifications")
+}
+
+// ==================== EXPERIENCE ====================
+model Experience {
+  id          String    @id @default(cuid())
+  position    String
+  company     String
+  startDate   DateTime
+  endDate     DateTime?
+  description String?
+  type        String    // coaching, management, formation, etc.
+
+  coach   Coach  @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId String
+
+  createdAt DateTime @default(now())
+
+  @@map("experiences")
+}
+
+// ==================== PRICING ====================
+model Pricing {
+  id                   String  @id @default(cuid())
+  discoverySession     Float   @default(0) // Gratuite
+  individualSession    Float
+  groupSession         Float?
+  pack3Sessions        Float?
+  pack6Sessions        Float?
+  pack10Sessions       Float?
+  currency             String  @default("FCFA")
+  paymentMethods       String[]
+  cancellationPolicy   String?
+
+  coach   Coach  @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId String @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("pricing")
+}
+
+// ==================== AVAILABILITY ====================
+model Availability {
+  id             String   @id @default(cuid())
+  dayOfWeek      Int      // 0=dimanche, 1=lundi, etc.
+  startTime      String   // Format "HH:mm"
+  endTime        String   // Format "HH:mm"
+  isRecurring    Boolean  @default(true)
+  specificDate   DateTime? // Pour les exceptions
+  isException    Boolean  @default(false)
+  timezone       String   @default("Africa/Dakar")
+
+  coach   Coach  @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId String
+
+  createdAt DateTime @default(now())
+
+  @@map("availability")
+}
+
+// ==================== COACHEE ====================
+model Coachee {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  firstName String
+  lastName  String
+  phone     String?
+  photo     String?
+  age       Int?
+  profession String?
+  country   String?
+  city      String?
+
+  // Coaching info
+  goals     String[]
+  status    CoacheeStatus @default(ACTIVE)
+
+  // Relations
+  coach    Coach     @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId  String
+  sessions Session[]
+  programs ProgramCoachee[]
+  documents Document[]
+  sentMessages Message[] @relation("CoacheeSentMessages")
+  receivedMessages Message[] @relation("CoacheeReceivedMessages")
+  payments Payment[]
+  reviews  Review[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("coachees")
+}
+
+enum CoacheeStatus {
+  ACTIVE
+  INACTIVE
+  PAUSED
+  NEW
+}
+
+// ==================== SESSION ====================
+model Session {
+  id            String        @id @default(cuid())
+  scheduledAt   DateTime
+  duration      Int           // en minutes
+  type          SessionType
+  modality      SessionModality
+  status        SessionStatus @default(SCHEDULED)
+  meetingLink   String?
+  location      String?       // Pour sessions en personne
+
+  // Préparation
+  objectives    String[]
+  preparationNotes String?
+
+  // Après la session
+  sessionNotes  String?
+  summary       String?
+  actions       Json?         // Actions pour le coaché et le coach
+  recording     String?
+  rating        Float?
+
+  // Relations
+  coach     Coach   @relation(fields: [coachId], references: [id])
+  coachId   String
+  coachee   Coachee @relation(fields: [coacheeId], references: [id])
+  coacheeId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("sessions")
+}
+
+enum SessionType {
+  DISCOVERY
+  INDIVIDUAL
+  FOLLOWUP
+  EVALUATION
+  GROUP
+}
+
+enum SessionModality {
+  VIDEO
+  PHONE
+  IN_PERSON
+}
+
+enum SessionStatus {
+  SCHEDULED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+// ==================== CONTENT ====================
+model Content {
+  id                   String        @id @default(cuid())
+  type                 ContentType
+  title                String
+  description          String
+  detailedDescription  String?
+  coverImage           String?
+  content              String?       // URL du fichier ou contenu texte
+  duration             Int?          // En minutes pour vidéos/audios
+  pages                Int?          // Pour documents
+
+  // Métadonnées
+  categories           String[]
+  tags                 String[]
+  level                ContentLevel  @default(ALL)
+  language             String        @default("fr")
+
+  // Accès
+  accessType           AccessType    @default(FREE)
+  price                Float?
+
+  // SEO
+  metaTitle            String?
+  metaDescription      String?
+  slug                 String        @unique
+
+  // Paramètres
+  status               ContentStatus @default(DRAFT)
+  publishedAt          DateTime?
+  expiresAt            DateTime?
+  allowComments        Boolean       @default(true)
+  allowRatings         Boolean       @default(true)
+  allowSharing         Boolean       @default(true)
+
+  // Statistiques
+  views                Int           @default(0)
+  downloads            Int           @default(0)
+  averageRating        Float?
+
+  // Relations
+  coach     Coach            @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId   String
+  programs  ProgramContent[]
+  comments  Comment[]
+  ratings   ContentRating[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("contents")
+}
+
+enum ContentType {
+  DOCUMENT
+  VIDEO
+  AUDIO
+  ARTICLE
+  EXERCISE
+}
+
+enum ContentLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  ALL
+}
+
+enum AccessType {
+  FREE
+  PAID
+  PREMIUM
+  PRIVATE
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// ==================== PROGRAM ====================
+model Program {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  duration    Int?     // En semaines
+  objectives  String[]
+  status      ProgramStatus @default(ACTIVE)
+
+  // Relations
+  coach    Coach            @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId  String
+  steps    ProgramStep[]
+  contents ProgramContent[]
+  coachees ProgramCoachee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("programs")
+}
+
+enum ProgramStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+model ProgramStep {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  order       Int
+  status      StepStatus @default(TODO)
+
+  program   Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("program_steps")
+}
+
+enum StepStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+}
+
+// Table de liaison Program <-> Content
+model ProgramContent {
+  program   Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId String
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  contentId String
+  order     Int
+
+  @@id([programId, contentId])
+  @@map("program_contents")
+}
+
+// Table de liaison Program <-> Coachee
+model ProgramCoachee {
+  program     Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId   String
+  coachee     Coachee   @relation(fields: [coacheeId], references: [id], onDelete: Cascade)
+  coacheeId   String
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  progress    Float     @default(0) // 0-100
+
+  @@id([programId, coacheeId])
+  @@map("program_coachees")
+}
+
+// ==================== DOCUMENT ====================
+model Document {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  fileUrl     String
+  fileType    String
+  fileSize    Int
+  category    String?  // compte-rendu, ressource, devoir, etc.
+
+  coachee   Coachee @relation(fields: [coacheeId], references: [id], onDelete: Cascade)
+  coacheeId String
+
+  createdAt DateTime @default(now())
+
+  @@map("documents")
+}
+
+// ==================== MESSAGE ====================
+model Message {
+  id        String      @id @default(cuid())
+  content   String
+  isRead    Boolean     @default(false)
+
+  // Relations (soit coach->coachee, soit coachee->coach)
+  senderCoach     Coach?   @relation("SentMessages", fields: [senderCoachId], references: [id])
+  senderCoachId   String?
+  receiverCoach   Coach?   @relation("ReceivedMessages", fields: [receiverCoachId], references: [id])
+  receiverCoachId String?
+
+  senderCoachee     Coachee? @relation("CoacheeSentMessages", fields: [senderCoacheeId], references: [id])
+  senderCoacheeId   String?
+  receiverCoachee   Coachee? @relation("CoacheeReceivedMessages", fields: [receiverCoacheeId], references: [id])
+  receiverCoacheeId String?
+
+  createdAt DateTime @default(now())
+
+  @@map("messages")
+}
+
+// ==================== NOTIFICATION ====================
+model Notification {
+  id      String           @id @default(cuid())
+  type    NotificationType
+  title   String
+  message String
+  data    Json?            // Données additionnelles
+  isRead  Boolean          @default(false)
+
+  coach   Coach  @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  coachId String
+
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
+
+enum NotificationType {
+  NEW_REQUEST
+  SESSION_CONFIRMED
+  SESSION_REMINDER
+  NEW_MESSAGE
+  NEW_REVIEW
+  PAYMENT_RECEIVED
+  COACHEE_MILESTONE
+  SYSTEM_UPDATE
+}
+
+// ==================== PAYMENT ====================
+model Payment {
+  id            String        @id @default(cuid())
+  amount        Float
+  currency      String        @default("FCFA")
+  method        String        // Mobile Money, Carte bancaire, etc.
+  status        PaymentStatus @default(PENDING)
+  description   String?
+  invoiceUrl    String?
+  transactionId String?
+
+  coachee   Coachee @relation(fields: [coacheeId], references: [id])
+  coacheeId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("payments")
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// ==================== REVIEW ====================
+model Review {
+  id      String @id @default(cuid())
+  rating  Float  // 1-5
+  comment String?
+
+  coach     Coach   @relation(fields: [coachId], references: [id])
+  coachId   String
+  coachee   Coachee @relation(fields: [coacheeId], references: [id])
+  coacheeId String
+
+  createdAt DateTime @default(now())
+
+  @@map("reviews")
+}
+
+// ==================== COMMENT (sur les contenus) ====================
+model Comment {
+  id      String @id @default(cuid())
+  text    String
+  author  String // Nom du coaché
+
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  contentId String
+
+  createdAt DateTime @default(now())
+
+  @@map("comments")
+}
+
+// ==================== CONTENT RATING ====================
+model ContentRating {
+  id      String @id @default(cuid())
+  rating  Float  // 1-5
+  review  String?
+
+  content   Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  contentId String
+
+  createdAt DateTime @default(now())
+
+  @@unique([contentId])
+  @@map("content_ratings")
+}
